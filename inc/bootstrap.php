@@ -76,7 +76,7 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    die('Detail Error: ' . $e->getMessage() . ' | Driver: ' . ($config['db_driver'] ?? '-') . ' | Host: ' . ($config['db_host'] ?? '-'));
+    die('Koneksi database gagal. Periksa pengaturan database.');
 }
 
 if (($config['db_driver'] ?? 'mysql') === 'pgsql') {
@@ -94,11 +94,21 @@ if (($config['db_driver'] ?? 'mysql') === 'pgsql') {
 }
 
 session_start();
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+}
 
 /* ---------- Helper umum ---------- */
 function e($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function rupiah($n) { return 'Rp ' . number_format((float)$n, 0, ',', '.'); }
-function redirect($url) { header('Location: ' . $url); exit; }
+function redirect($url) {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+    header('Location: ' . $url);
+    exit;
+}
 
 function csrf_token() {
     if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
