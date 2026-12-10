@@ -18,7 +18,7 @@ class AppPDO extends PDO {
 
 class DbSessionHandler implements SessionHandlerInterface {
     private PDO $pdo;
-    private int $ttl = 86400; // 24 jam
+    private int $ttl = 86400;
 
     public function __construct(PDO $pdo) {
         $this->pdo = $pdo;
@@ -59,10 +59,13 @@ class DbSessionHandler implements SessionHandlerInterface {
 }
 
 try {
-    if ($config['db_driver'] === 'pgsql') {
+    if (($config['db_driver'] ?? 'mysql') === 'pgsql') {
         $dsn = "pgsql:host={$config['db_host']};port={$config['db_port']};dbname={$config['db_name']};sslmode=require";
     } else {
-        die('Detail Error: ' . $e->getMessage() . ' | Driver: ' . ($config['db_driver'] ?? '-') . ' | Host: ' . ($config['db_host'] ?? '-'));
+        $port = $config['db_port'] ?? '3306';
+        $dsn = "mysql:host={$config['db_host']};port={$port};dbname={$config['db_name']};charset=utf8mb4";
+    }
+
     $pdo = new AppPDO(
         $dsn,
         $config['db_user'],
@@ -73,10 +76,10 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    die('Koneksi database gagal. Periksa pengaturan database dan Environment Variables.');
+    die('Detail Error: ' . $e->getMessage() . ' | Driver: ' . ($config['db_driver'] ?? '-') . ' | Host: ' . ($config['db_host'] ?? '-'));
 }
 
-if ($config['db_driver'] === 'pgsql') {
+if (($config['db_driver'] ?? 'mysql') === 'pgsql') {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
         || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 
