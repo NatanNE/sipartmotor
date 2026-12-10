@@ -5,19 +5,30 @@ require_perm('dashboard.view');
 
 $title = 'Dashboard';
 $stat = $pdo->query('SELECT COUNT(*) AS jenis, COALESCE(SUM(stok),0) AS total_stok,
-                     COALESCE(SUM(stok <= stok_minimum),0) AS menipis FROM sparepart')->fetch();
+                     COALESCE(SUM(CASE WHEN stok <= stok_minimum THEN 1 ELSE 0 END),0) AS menipis FROM sparepart')->fetch();
 $menipis = $pdo->query('SELECT kode, nama, stok, stok_minimum FROM sparepart WHERE stok <= stok_minimum ORDER BY stok LIMIT 8')->fetchAll();
 
 // Komposisi stok per kategori (untuk grafik donat) - tersedia untuk semua role
 $stokKat = $pdo->query('SELECT k.nama_kategori AS nama, COALESCE(SUM(s.stok),0) AS jml FROM kategori k
-                        LEFT JOIN sparepart s ON s.kategori_id = k.id GROUP BY k.id, k.nama_kategori HAVING jml > 0 ORDER BY jml DESC')->fetchAll();
+                        LEFT JOIN sparepart s ON s.kategori_id = k.id GROUP BY k.id, k.nama_kategori
+                        HAVING COALESCE(SUM(s.stok),0) > 0 ORDER BY jml DESC')->fetchAll();
 
 $canTrx = can('transaksi.view');
 $hariIni = ['jml' => 0, 'omzet' => 0];
 $labels = []; $values = []; $terakhir = []; $top = []; $omzet7 = 0;
 if ($canTrx) {
-    $hariIni = $pdo->query('SELECT COUNT(*) AS jml, COALESCE(SUM(total),0) AS omzet FROM transaksi WHERE DATE(tanggal) = CURDATE()')->fetch();
-    $rows = $pdo->query('SELECT DATE(tanggal) AS tgl, SUM(total) AS omzet FROM transaksi WHERE tanggal >= (CURDATE() - INTERVAL 6 DAY) GROUP BY DATE(tanggal)')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $today = date('Y-m-d');
+    $d6    = date('Y-m-d', strtotime('-6 day')) . ' 00:00:00';
+    $d29   = date('Y-m-d', strtotime('-29 day')) . ' 00:00:00';
+
+    $st = $pdo->prepare('SELECT COUNT(*) AS jml, COALESCE(SUM(total),0) AS omzet FROM transaksi WHERE CAST(tanggal AS DATE) = ?');
+    $st->execute([$today]);
+    $hariIni = $st->fetch();
+
+    $st = $pdo->prepare('SELECT CAST(tanggal AS DATE) AS tgl, SUM(total) AS omzet FROM transaksi WHERE tanggal >= ? GROUP BY CAST(tanggal AS DATE)');
+    $st->execute([$d6]);
+    $rows = $st->fetchAll(PDO::FETCH_KEY_PAIR);
+
     for ($i = 6; $i >= 0; $i--) {
         $d = date('Y-m-d', strtotime("-$i day"));
         $labels[] = date('d/m', strtotime($d));
@@ -25,9 +36,12 @@ if ($canTrx) {
     }
     $omzet7 = array_sum($values);
     $terakhir = $pdo->query('SELECT no_nota, tanggal, nama_pelanggan, total FROM transaksi ORDER BY id DESC LIMIT 5')->fetchAll();
-    $top = $pdo->query('SELECT s.nama, SUM(d.qty) AS qty FROM transaksi_detail d JOIN transaksi t ON t.id = d.transaksi_id
-                        JOIN sparepart s ON s.id = d.sparepart_id WHERE t.tanggal >= (CURDATE() - INTERVAL 29 DAY)
-                        GROUP BY s.id, s.nama ORDER BY qty DESC LIMIT 5')->fetchAll();
+
+    $st = $pdo->prepare('SELECT s.nama, SUM(d.qty) AS qty FROM transaksi_detail d JOIN transaksi t ON t.id = d.transaksi_id
+                         JOIN sparepart s ON s.id = d.sparepart_id WHERE t.tanggal >= ?
+                         GROUP BY s.id, s.nama ORDER BY qty DESC LIMIT 5');
+    $st->execute([$d29]);
+    $top = $st->fetchAll();
 }
 
 include __DIR__ . '/inc/header.php';
