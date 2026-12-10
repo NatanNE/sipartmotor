@@ -62,9 +62,7 @@ try {
     if ($config['db_driver'] === 'pgsql') {
         $dsn = "pgsql:host={$config['db_host']};port={$config['db_port']};dbname={$config['db_name']};sslmode=require";
     } else {
-        $dsn = "mysql:host={$config['db_host']};port={$config['db_port']};dbname={$config['db_name']};charset=utf8mb4";
-    }
-
+        die('Detail Error: ' . $e->getMessage() . ' | Driver: ' . ($config['db_driver'] ?? '-') . ' | Host: ' . ($config['db_host'] ?? '-'));
     $pdo = new AppPDO(
         $dsn,
         $config['db_user'],
